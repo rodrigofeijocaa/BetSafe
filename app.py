@@ -422,6 +422,8 @@ def load_upcoming_window_data(start_date: str, end_date: str) -> tuple[list[dict
         m for m in odds_matches
         if not m.get("match_date") or (start_date <= m["match_date"] <= end_date)
     ]
+    # Se a janela curta vier vazia mas a API devolveu jogos, mantém os jogos disponíveis
+    matches_to_use = filtered_window if filtered_window else odds_matches
 
     fd_matches, w_fd = fetch_football_data_matches(keys["FOOTBALL_DATA_KEY"], start_date)
     warnings.extend(w_fd)
@@ -429,18 +431,18 @@ def load_upcoming_window_data(start_date: str, end_date: str) -> tuple[list[dict
     af_matches, w_af = fetch_apifootball_fixtures(keys["APIFOOTBALL_KEY"], start_date)
     warnings.extend(w_af)
 
-    if filtered_window:
-        filtered_window = enrich_matches_with_cross_checks(
-            filtered_window,
+    if matches_to_use:
+        matches_to_use = enrich_matches_with_cross_checks(
+            matches_to_use,
             fd_matches,
             af_matches,
             af_key=keys["APIFOOTBALL_KEY"],
             max_stat_lookups=0,
             max_logo_lookups=30,
         )
-        filtered_window.sort(key=lambda x: x.get("commence_time", ""))
+        matches_to_use.sort(key=lambda x: x.get("commence_time", ""))
 
-    return filtered_window, warnings
+    return matches_to_use, warnings
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -529,6 +531,10 @@ with st.spinner("A sincronizar odds e emblemas..."):
 
 if not matches:
     st.info(f"Sem jogos disponíveis entre {today_str} e {horizon_end_str}.")
+    if _warnings:
+        with st.expander("Detalhes da sincronização"):
+            for w in _warnings:
+                st.caption(f"• {w}")
     st.stop()
 
 all_analyzed = [(m, analyze_match(m)) for m in matches]
@@ -791,8 +797,8 @@ else:
 
     ai_col1, ai_col2 = st.columns([1.6, 1.4])
     with ai_col1:
-        if st.button("✨ Gerar Parecer Gemini", key=f"ai_{mid}", use_container_width=True):
-            with st.spinner("A gerar parecer estruturado com IA..."):
+        if st.button("✨ Gerar Análise Gemini", key=f"ai_{mid}", use_container_width=True):
+            with st.spinner("A gerar análise estruturada com IA..."):
                 st.session_state["ai_bundles"][mid] = get_cached_gemini_bundle(mid, odds_sig, m, an)
                 bundle = st.session_state["ai_bundles"][mid]
                 st.rerun()
@@ -816,4 +822,3 @@ else:
             f"Pick ativo ({slip_src}): {slip_opt['market']} @ {slip_opt['odd']:.2f}\n"
             f"Edge Score: {es}/100 | Margem: {an['overround_pct']}%",
             language="text",
-        )
