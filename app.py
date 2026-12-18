@@ -797,8 +797,8 @@ else:
 
     ai_col1, ai_col2 = st.columns([1.6, 1.4])
     with ai_col1:
-        if st.button("✨ Gerar Análise Gemini", key=f"ai_{mid}", use_container_width=True):
-            with st.spinner("A gerar análise estruturada com IA..."):
+        if st.button("✨ Gerar Parecer Gemini", key=f"ai_{mid}", use_container_width=True):
+            with st.spinner("A gerar parecer estruturado com IA..."):
                 st.session_state["ai_bundles"][mid] = get_cached_gemini_bundle(mid, odds_sig, m, an)
                 bundle = st.session_state["ai_bundles"][mid]
                 st.rerun()
@@ -822,3 +822,4 @@ else:
             f"Pick ativo ({slip_src}): {slip_opt['market']} @ {slip_opt['odd']:.2f}\n"
             f"Edge Score: {es}/100 | Margem: {an['overround_pct']}%",
             language="text",
+        )
