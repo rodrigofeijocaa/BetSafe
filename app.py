@@ -21,21 +21,39 @@ from data_sources import (
 
 LISBON_TZ = ZoneInfo("Europe/Lisbon")
 MAX_WINDOW_DAYS = 1
-LOGO_PATH = Path("assets/logo_betsafe.png")
+BASE_DIR = Path(__file__).resolve().parent
+CANDIDATE_LOGOS = [
+    BASE_DIR / "assets" / "logo_betsafe.png",
+    BASE_DIR / "assets" / "logo_betsafe.webp",
+    BASE_DIR / "assets" / "logo_betsafe.jpg",
+]
 
 TAB_CARDS = "🃏 Grelha de Jogos"
 TAB_DETAIL = "🔍 Análise Detalhada + IA"
 
 
-def _logo_b64() -> str | None:
-    if LOGO_PATH.exists():
-        return base64.b64encode(LOGO_PATH.read_bytes()).decode("utf-8")
+def _resolve_logo_path() -> Path | None:
+    for path in CANDIDATE_LOGOS:
+        if path.exists() and path.stat().st_size > 0:
+            return path
     return None
 
 
+def _logo_data_uri() -> str | None:
+    path = _resolve_logo_path()
+    if not path:
+        return None
+    suffix = path.suffix.lower()
+    mime = "image/png" if suffix == ".png" else ("image/webp" if suffix == ".webp" else "image/jpeg")
+    encoded = base64.b64encode(path.read_bytes()).decode("utf-8")
+    return f"data:{mime};base64,{encoded}"
+
+
+resolved_logo = _resolve_logo_path()
+
 st.set_page_config(
     page_title="Betsafe AI",
-    page_icon=str(LOGO_PATH) if LOGO_PATH.exists() else "⚽",
+    page_icon=str(resolved_logo) if resolved_logo else "⚽",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -59,7 +77,7 @@ st.markdown(
                 color: #f8fafc;
             }
             .block-container {
-                padding-top: 1.15rem;
+                padding-top: 1.25rem;
                 padding-bottom: 3rem;
                 max-width: 1320px;
             }
@@ -74,7 +92,7 @@ st.markdown(
             }
             @keyframes pulseGlow {
                 0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.72); transform: scale(1); }
-                50% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); transform: scale(1.14); }
+                50% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); transform: scale(1.06); }
             }
             @keyframes shimmerSweep {
                 0% { transform: translateX(-120%); }
@@ -83,6 +101,26 @@ st.markdown(
             @keyframes barFill {
                 from { transform: scaleX(0); transform-origin: left; }
                 to { transform: scaleX(1); transform-origin: left; }
+            }
+
+            .sidebar-cue {
+                position: fixed;
+                top: 0.72rem;
+                left: 3.6rem;
+                z-index: 999990;
+                display: inline-flex;
+                align-items: center;
+                gap: 0.45rem;
+                padding: 0.42rem 0.88rem;
+                border-radius: 999px;
+                background: linear-gradient(90deg, rgba(16, 185, 129, 0.96), rgba(56, 189, 248, 0.96));
+                color: #050814;
+                font-size: 0.76rem;
+                font-weight: 800;
+                letter-spacing: 0.03em;
+                box-shadow: 0 10px 28px rgba(16, 185, 129, 0.35);
+                animation: pulseGlow 2s ease-in-out infinite;
+                pointer-events: none;
             }
 
             .hero-shell {
@@ -283,6 +321,7 @@ for key, default in (
     ("quick_filter", "Todos"),
     ("favorites", set()),
     ("slip", []),
+    ("prev_slip_count", 0),
 ):
     if key not in st.session_state:
         st.session_state[key] = default
@@ -410,11 +449,23 @@ def get_cached_gemini_bundle(match_id: str, odds_sig: str, match: dict, analysis
     return {**bundle, "odds_sig": odds_sig}
 
 
+slip_count = len(st.session_state["slip"])
+prev_slip_count = st.session_state.get("prev_slip_count", 0)
+if slip_count >= 2 and prev_slip_count < 2:
+    st.toast("VERIFICA AQUI O TEU BILHETE", icon="⚡")
+st.session_state["prev_slip_count"] = slip_count
+
+if slip_count >= 2:
+    st.markdown(
+        '<div class="sidebar-cue">← VERIFICA AQUI O TEU BILHETE</div>',
+        unsafe_allow_html=True,
+    )
+
 # Sidebar pública: Logo + Bilhete Inteligente
 with st.sidebar:
-    if LOGO_PATH.exists():
-        st.image(str(LOGO_PATH), width=120)
-    st.markdown(f"### ⚡ Bilhete Inteligente ({len(st.session_state['slip'])})")
+    if resolved_logo:
+        st.image(str(resolved_logo), width=120)
+    st.markdown(f"### ⚡ Bilhete Inteligente ({slip_count})")
     if st.session_state["slip"]:
         total_odd = 1.0
         joint_prob = 1.0
@@ -444,10 +495,10 @@ with st.sidebar:
     else:
         st.caption("Carrega em **+ Bilhete** num jogo para montar uma múltipla e calcular retorno e probabilidade.")
 
-logo_b64 = _logo_b64()
+logo_uri = _logo_data_uri()
 hero_logo_html = (
-    f'<img src="data:image/png;base64,{logo_b64}" alt="Betsafe AI" class="brand-logo" />'
-    if logo_b64
+    f'<img src="{logo_uri}" alt="Betsafe AI" class="brand-logo" />'
+    if logo_uri
     else '<span style="font-size:2.4rem;">⚽</span>'
 )
 
@@ -465,7 +516,7 @@ st.markdown(
             <div class="pill-group">
                 <span class="live-pill"><span class="live-dot"></span>Odds EU Ativas</span>
                 <span class="win-pill mono">{today_str} → {horizon_end_str}</span>
-                <span class="win-pill mono">⚡ Bilhete: {len(st.session_state['slip'])}</span>
+                <span class="win-pill mono">⚡ Bilhete: {slip_count}</span>
             </div>
         </div>
     </div>
@@ -481,6 +532,22 @@ if not matches:
     st.stop()
 
 all_analyzed = [(m, analyze_match(m)) for m in matches]
+
+if st.session_state["slip"]:
+    total_odd_inline = 1.0
+    for it in st.session_state["slip"]:
+        total_odd_inline *= float(it["odd"])
+    with st.expander(f"⚡ O Meu Bilhete ({slip_count} jogos • Odd {total_odd_inline:.2f})", expanded=slip_count >= 2):
+        for it in st.session_state["slip"]:
+            st.markdown(f"- **{it['match']}** — {it['market']} @ `{float(it['odd']):.2f}`")
+        c_a, c_b = st.columns([3, 1])
+        with c_a:
+            stake_inline = st.number_input("Stake (€)", min_value=1.0, max_value=1000.0, value=10.0, step=1.0, key="inline_stake")
+            st.caption(f"Retorno estimado: **{stake_inline * total_odd_inline:.2f} €**")
+        with c_b:
+            if st.button("Limpar", key="clear_slip_inline", use_container_width=True):
+                st.session_state["slip"] = []
+                st.rerun()
 
 if st.session_state["active_view"] == TAB_CARDS:
     top3 = sorted(all_analyzed, key=lambda p: _edge_score(p[1]), reverse=True)[:3]
